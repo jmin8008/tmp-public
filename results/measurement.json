@@ -1,0 +1,23 @@
+{
+  "experiment": "batched-prefill v2 vs per-token baseline",
+  "model": "mixtral-8x7b-instruct-flashmoe-4bit",
+  "machine": "Mac mini M4 16GB",
+  "prompt": "P1 (양자역학을 초등학생에게 설명해줘. 200자 이내로.)",
+  "prompt_tokens": 32,
+  "gen_tokens": 16,
+  "expert_layout": "32 layers x 8 experts x 94.5MB (Q4), top-2",
+  "results": {
+    "baseline_cold_ttft_s": 77.27,
+    "v2_cold_ttft_s": 12.45,
+    "ttft_speedup": 6.21,
+    "baseline_total_s": 113.76,
+    "v2_total_s": 47.80,
+    "decode_s_per_tok_baseline": 2.28,
+    "decode_s_per_tok_v2": 2.21,
+    "lossless": true,
+    "output_md5_baseline": "dd9e92752721a4af8f012d40d0c23804",
+    "output_md5_v2": "dd9e92752721a4af8f012d40d0c23804",
+    "first_token_hidden_rms": 4.0856
+  },
+  "note": "Decode unchanged (per-token, future routing unknown). Cold = sudo purge before each run. Baseline cold 77.3s matches recorded warm 76s because 25.4GB experts > 16GB RAM so cache thrashes (warm≈cold)."
+}

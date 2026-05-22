@@ -1,0 +1,17 @@
+# Heavy regenerated artifacts — never commit (run/=24GB Mixtral, run_qwen/=16GB Qwen)
+run/
+run_qwen/
+packed_experts*/
+*.bin
+!src/tokenizer.bin
+# build artifacts (compiled binaries — regenerate with `make`)
+src/infer
+src/infer_baseline
+src/infer_routing
+src/infer_routing_qwen
+src/*.air
+src/*.metallib
+# raw measurement dumps (keep results/measurement.json)
+results/*.out
+results/*.err
+results/*.gen
