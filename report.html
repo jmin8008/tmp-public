@@ -1,0 +1,345 @@
+<title>소모품 추천 에이전트 — CUA 평가 · 재측정</title>
+<style>
+  :root {
+    --ground:#f2f5f7; --surface:#fff; --surface-2:#fafbfc;
+    --ink:#10171d; --ink-2:#33424f; --muted:#61717e; --faint:#8b98a3;
+    --rule:#d8dfe5; --rule-soft:#e7ecf0;
+    --accent:#0f5c7a; --accent-soft:#e2eef3;
+    --warn:#8f5410; --warn-soft:#f6ecdc;
+    --crit:#8f2a3c; --crit-soft:#f8e7ea;
+    --ok:#1f6146; --ok-soft:#e2efe9;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Pretendard","Noto Sans KR",Roboto,sans-serif;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono","Cascadia Mono",Menlo,monospace;
+    --measure:66ch;
+  }
+  @media (prefers-color-scheme:dark){:root{
+    --ground:#0a1015; --surface:#111a21; --surface-2:#0e161c;
+    --ink:#e6edf2; --ink-2:#b8c6d1; --muted:#8b9aa7; --faint:#6a7987;
+    --rule:#24313b; --rule-soft:#1a252d; --accent:#5cb9d8; --accent-soft:#102c39;
+    --warn:#d5a457; --warn-soft:#2c2416; --crit:#e08498; --crit-soft:#2e1a1f;
+    --ok:#6fbf9c; --ok-soft:#142720;}}
+  :root[data-theme="dark"]{
+    --ground:#0a1015; --surface:#111a21; --surface-2:#0e161c;
+    --ink:#e6edf2; --ink-2:#b8c6d1; --muted:#8b9aa7; --faint:#6a7987;
+    --rule:#24313b; --rule-soft:#1a252d; --accent:#5cb9d8; --accent-soft:#102c39;
+    --warn:#d5a457; --warn-soft:#2c2416; --crit:#e08498; --crit-soft:#2e1a1f;
+    --ok:#6fbf9c; --ok-soft:#142720;}
+  :root[data-theme="light"]{
+    --ground:#f2f5f7; --surface:#fff; --surface-2:#fafbfc;
+    --ink:#10171d; --ink-2:#33424f; --muted:#61717e; --faint:#8b98a3;
+    --rule:#d8dfe5; --rule-soft:#e7ecf0; --accent:#0f5c7a; --accent-soft:#e2eef3;
+    --warn:#8f5410; --warn-soft:#f6ecdc; --crit:#8f2a3c; --crit-soft:#f8e7ea;
+    --ok:#1f6146; --ok-soft:#e2efe9;}
+
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
+       font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:62rem;margin:0 auto;padding:0 1.75rem 6rem}
+  .masthead{border-bottom:1px solid var(--rule);padding:3.5rem 0 1.75rem;
+            display:flex;flex-direction:column;gap:1.6rem}
+  .eyebrow{font-family:var(--mono);font-size:.78rem;letter-spacing:.13em;
+           text-transform:uppercase;color:var(--accent);margin:0}
+  h1{font-size:clamp(2rem,1.4rem + 2.6vw,3.05rem);line-height:1.08;letter-spacing:-.032em;
+     font-weight:680;margin:0;text-wrap:balance;max-width:22ch}
+  .standfirst{font-size:1.06rem;color:var(--ink-2);margin:0;max-width:var(--measure);text-wrap:pretty}
+  .runmeta{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5rem,1fr));
+           gap:1px;background:var(--rule);border:1px solid var(--rule)}
+  .runmeta div{background:var(--surface);padding:.78rem .95rem;display:flex;flex-direction:column;gap:.26rem}
+  .runmeta dt{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+  .runmeta dd{margin:0;font-family:var(--mono);font-size:.82rem;color:var(--ink);
+              font-variant-numeric:tabular-nums;word-break:break-all}
+  section{padding-top:3.25rem}
+  h2{font-size:1.42rem;letter-spacing:-.02em;font-weight:660;margin:0 0 .5rem;text-wrap:balance}
+  h3{font-size:1.02rem;font-weight:640;letter-spacing:-.01em;margin:0}
+  .sec-head{display:flex;flex-direction:column;gap:.4rem;padding-bottom:1.4rem;
+            border-bottom:1px solid var(--rule-soft);margin-bottom:1.7rem}
+  .sec-head p{margin:0;color:var(--muted);max-width:var(--measure);font-size:.95rem;text-wrap:pretty}
+  .sec-num{font-family:var(--mono);font-size:.75rem;letter-spacing:.13em;text-transform:uppercase;color:var(--faint)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1rem}
+  .kpi{background:var(--surface);border:1px solid var(--rule);border-top:3px solid var(--kc,var(--accent));
+       padding:1rem 1.1rem 1.15rem;display:flex;flex-direction:column;gap:.3rem}
+  .kpi.crit{--kc:var(--crit)} .kpi.warn{--kc:var(--warn)} .kpi.ok{--kc:var(--ok)}
+  .kpi .v{font-family:var(--mono);font-size:1.8rem;font-weight:640;letter-spacing:-.03em;
+          color:var(--kc,var(--accent));font-variant-numeric:tabular-nums;line-height:1.1}
+  .kpi .l{font-size:.86rem;color:var(--ink-2);text-wrap:pretty}
+  .kpi .s{font-family:var(--mono);font-size:.7rem;color:var(--faint)}
+  .tablewrap{overflow-x:auto;border:1px solid var(--rule);background:var(--surface);margin-top:1rem}
+  table{width:100%;border-collapse:collapse;font-size:.88rem;min-width:34rem}
+  th,td{text-align:left;padding:.6rem .8rem;border-bottom:1px solid var(--rule-soft);vertical-align:top}
+  thead th{font-family:var(--mono);font-size:.66rem;letter-spacing:.09em;text-transform:uppercase;
+           color:var(--faint);font-weight:500;background:var(--surface-2);white-space:nowrap}
+  tbody tr:last-child td{border-bottom:none}
+  td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.q{color:var(--muted);font-size:.85rem}
+  .vd{font-family:var(--mono);font-size:.68rem;letter-spacing:.06em;padding:.14rem .45rem;
+      border:1px solid currentColor;border-radius:2px;white-space:nowrap}
+  .vd-ok{color:var(--ok);background:var(--ok-soft)}
+  .vd-warn{color:var(--warn);background:var(--warn-soft)}
+  .vd-crit{color:var(--crit);background:var(--crit-soft)}
+  .vdesc{color:var(--muted);font-size:.84rem}
+  .meter{display:block;width:100%;min-width:5rem;height:.5rem;background:var(--rule-soft);border-radius:1px}
+  .meter i{display:block;height:100%;background:var(--accent);border-radius:1px}
+  .defects{display:flex;flex-direction:column;gap:1rem}
+  .defect{background:var(--surface);border:1px solid var(--rule);border-left:3px solid var(--dc,var(--accent));
+          padding:1.15rem 1.25rem;display:flex;flex-direction:column;gap:.6rem}
+  .defect.p1{--dc:var(--crit)} .defect.p2{--dc:var(--warn)} .defect.p3{--dc:var(--accent)}
+  .defect.fixed{--dc:var(--ok)}
+  .defect .hd{display:flex;flex-wrap:wrap;align-items:baseline;gap:.7rem}
+  .defect .sev{font-family:var(--mono);font-size:.66rem;letter-spacing:.09em;text-transform:uppercase;
+               color:var(--dc);border:1px solid currentColor;padding:.12rem .42rem;border-radius:2px}
+  .defect .where{margin-left:auto;font-family:var(--mono);font-size:.72rem;color:var(--faint)}
+  .defect p{margin:0;font-size:.93rem;color:var(--ink-2);max-width:var(--measure);text-wrap:pretty}
+  .defect .ev{font-family:var(--mono);font-size:.78rem;line-height:1.6;background:var(--surface-2);
+              border:1px solid var(--rule-soft);padding:.7rem .8rem;overflow-x:auto;
+              white-space:pre-wrap;word-break:break-word;color:var(--ink-2)}
+  .defect .ev b{color:var(--crit);font-weight:600}
+  .defect .ev i{color:var(--ok);font-style:normal;font-weight:600}
+  .defect .ev u{color:var(--accent);text-decoration:none;font-weight:600}
+  .delta-up{color:var(--crit);font-weight:640}
+  .delta-dn{color:var(--ok);font-weight:640}
+  .prose p{max-width:var(--measure);color:var(--ink-2);text-wrap:pretty}
+  .prose p:first-child{margin-top:0}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1rem}
+  code{font-family:var(--mono);font-size:.86em;background:var(--surface-2);
+       border:1px solid var(--rule-soft);border-radius:2px;padding:.05rem .28rem}
+  footer{margin-top:4rem;padding-top:1.4rem;border-top:1px solid var(--rule);
+         font-family:var(--mono);font-size:.73rem;color:var(--faint);
+         display:flex;flex-wrap:wrap;gap:.5rem 1.5rem}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="eyebrow">Computer-Use Agent 평가 · 데이터 6배 증가 후 재측정</p>
+  <h1>적재를 늘렸더니 “못 찾겠다”가 “틀린 답”이 됐다</h1>
+  <p class="standfirst">
+    직전 평가 이후 적재 데이터가 <strong>183건 → 1066건</strong>으로 늘고 카테고리 체계가 재편됐습니다.
+    같은 공식 질문 44문항을 그대로 다시 돌린 결과, 지연 결함은 <strong>완전히 해소</strong>됐지만
+    카테고리 오라우팅은 <strong>2건 → 18건</strong>으로 늘었고 이제 <strong>18건 전부가 인용까지 붙여</strong>
+    확신 추천합니다.
+  </p>
+  <dl class="runmeta">
+    <div><dt>대상</dt><dd>macstudio-jos:8443</dd></div>
+    <div><dt>질문</dt><dd>공식 리스트 44문항</dd></div>
+    <div><dt>카테고리</dt><dd>26 (적재 10)</dd></div>
+    <div><dt>제품</dt><dd>1066건</dd></div>
+    <div><dt>응답 중앙값</dt><dd>19.6s (최대 30.2s)</dd></div>
+    <div><dt>CUA</dt><dd>Fara1.5-27B · 4-bit</dd></div>
+  </dl>
+</header>
+
+<section>
+  <div class="sec-head">
+    <span class="sec-num">01 · 델타</span>
+    <h2>직전 측정 대비 무엇이 바뀌었나</h2>
+    <p>같은 질문·같은 절차로 측정한 두 스냅샷의 차이입니다. 데이터가 6배 늘어난 것이 대부분의 변화를 설명합니다.</p>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>지표</th><th>이전 (183건)</th><th>현재 (1066건)</th><th>판정</th></tr></thead>
+    <tbody>
+      <tr><td>적재 카테고리 질문 성공률</td><td class="num">67% (8/12)</td><td class="num">83% (10/12)</td><td><span class="vd vd-ok">개선</span></td></tr>
+      <tr><td>카테고리 오라우팅</td><td class="num">2건</td><td class="num delta-up">18건</td><td><span class="vd vd-crit">악화</span></td></tr>
+      <tr><td>└ 그중 인용 붙여 확신 추천</td><td class="num">1 / 2</td><td class="num delta-up">18 / 18</td><td><span class="vd vd-crit">악화</span></td></tr>
+      <tr><td>카테고리 미탐지 (되묻기)</td><td class="num">28건</td><td class="num delta-dn">13건</td><td><span class="vd vd-ok">개선</span></td></tr>
+      <tr><td>파이프라인 크래시</td><td class="num">5건</td><td class="num delta-dn">3건</td><td><span class="vd vd-ok">개선</span></td></tr>
+      <tr><td>응답 최대 시간</td><td class="num">300s (타임아웃)</td><td class="num delta-dn">30.2s</td><td><span class="vd vd-ok">해결</span></td></tr>
+      <tr><td>무피드백 구간 비중</td><td class="num">89–93%</td><td class="num delta-dn">0%</td><td><span class="vd vd-ok">해결</span></td></tr>
+      <tr><td>파이프라인 진행 단계</td><td class="num">4개</td><td class="num">12개</td><td><span class="vd vd-ok">개선</span></td></tr>
+      <tr><td>속성 충실도</td><td class="num">54.8%</td><td class="num">52.6%</td><td><span class="vd vd-warn">동일</span></td></tr>
+      <tr><td>인사말 약속 vs 실제 노출</td><td class="num">22 vs 6</td><td class="num">22 vs 10</td><td><span class="vd vd-warn">여전</span></td></tr>
+      <tr><td>화면 밖 포커스 가능 요소</td><td class="num">1개</td><td class="num delta-up">2개</td><td><span class="vd vd-warn">여전</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="sec-num">02 · 질문리스트 44문항</span>
+    <h2>적재된 카테고리는 잘 되고, 나머지는 틀린 답을 받는다</h2>
+    <p>사용자가 카테고리를 고르지 않고 자연어로 묻는 실사용 조건. 26개 카테고리 중 10개가 적재돼 있어
+       원리상 답변 가능한 12문항을 별도 분모로 봅니다.</p>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi ok"><span class="v">83%</span><span class="l">적재 카테고리 성공률</span><span class="s">10 / 12문항</span></div>
+    <div class="kpi crit"><span class="v">18</span><span class="l">오라우팅 — 전부 확신 추천</span><span class="s">미적재 32문항 중 56%</span></div>
+    <div class="kpi crit"><span class="v">0%</span><span class="l">미적재 카테고리 성공률</span><span class="s">32문항 전멸</span></div>
+    <div class="kpi ok"><span class="v">19.6s</span><span class="l">응답 중앙값</span><span class="s">최대 30.2s · 타임아웃 0</span></div>
+  </div>
+
+  <h3 style="margin-top:2rem">적재된 10개 카테고리 질문 (12문항)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>판정</th><th>건수</th><th>비율</th><th>분포</th><th>의미</th></tr></thead>
+    <tbody>
+      <tr><td><span class="vd vd-ok">OK</span></td><td class="num">10</td><td class="num">83%</td><td><span class="meter"><i style="width:83.3%"></i></span></td><td class="vdesc">확신 추천 + 인용</td></tr>
+      <tr><td><span class="vd vd-crit">CRASH</span></td><td class="num">2</td><td class="num">17%</td><td><span class="meter"><i style="width:16.7%"></i></span></td><td class="vdesc">내부 오류로 응답 중단</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 style="margin-top:1.75rem">미적재 16개 카테고리 질문 (32문항)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>판정</th><th>건수</th><th>비율</th><th>분포</th><th>의미</th></tr></thead>
+    <tbody>
+      <tr><td><span class="vd vd-crit">MISROUTE</span></td><td class="num">18</td><td class="num">56%</td><td><span class="meter"><i style="width:56.2%"></i></span></td><td class="vdesc">다른 카테고리로 라우팅 후 확신 추천</td></tr>
+      <tr><td><span class="vd vd-warn">NO_CAT</span></td><td class="num">13</td><td class="num">41%</td><td><span class="meter"><i style="width:40.6%"></i></span></td><td class="vdesc">미탐지 → 되묻기</td></tr>
+      <tr><td><span class="vd vd-crit">CRASH</span></td><td class="num">1</td><td class="num">3%</td><td><span class="meter"><i style="width:3.1%"></i></span></td><td class="vdesc">내부 오류</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="sec-num">03 · 결함</span>
+    <h2>현재 상태 — 해결된 것과 악화된 것</h2>
+  </div>
+
+  <div class="defects">
+
+    <article class="defect p1">
+      <div class="hd"><span class="sev">P1 · 악화</span><h3>거대 카테고리가 질문을 빨아들이고, 근거 게이트가 더는 못 막는다</h3>
+        <span class="where">detect_category</span></div>
+      <p>올바른 카테고리에 데이터가 없으면 가장 가까운 <em>적재된</em> 카테고리로 라우팅됩니다.
+         이전 스냅샷에선 2건뿐이었고 그중 1건은 근거 검증 게이트가 걸러냈습니다.
+         지금은 <strong>18건 전부가 게이트를 통과해 인용 5개를 붙이고 확신 추천</strong>합니다.
+         데이터가 늘수록 후보가 그럴듯해져 게이트가 무력해진 것으로 보입니다.</p>
+      <div class="ev">288건짜리 <b>Multi-well Plate (TC)</b> 한 카테고리가 오라우팅 18건 중 <b>10건</b>을 흡수
+
+  Deep-well Plate          -> Multi-well Plate (TC)   cand=288 cite=5  "웰은 투명한데 테두리에 색상이 있는 제품"
+  Deep-well Plate          -> Multi-well Plate (TC)   cand= 82 cite=5  "V자 바닥 딥웰 플레이트 추천해줘."
+  Elution Plate            -> Multi-well Plate (TC)   cand=288 cite=5  "용량 작은 elution plate 추천해줘."
+  V-bottom Well Plate (96) -> Multi-well Plate (TC)   cand= 50 cite=5  "투명한 V자 바닥 플레이트 있어?"
+  V-bottom Well Plate (96) -> Multi-well Plate (TC)   cand= 34 cite=5  "2 mL 96-well plate 추천해줘."
+  Single-well Plate (SOC)  -> SBS Agar Plate          cand= 89 cite=5  "멸균되지 않은 단일 웰 플레이트"
+
+<b>딥웰을 물은 연구원이 일반 멀티웰 플레이트를 근거와 함께 추천받습니다.</b>
+실험실 맥락에서는 “모른다”보다 위험합니다 — 되묻기(13건)가 오히려 안전한 실패입니다.</div>
+    </article>
+
+    <article class="defect p1">
+      <div class="hd"><span class="sev">P1 · 여전</span><h3>질문 3건이 파이프라인을 죽인다</h3>
+        <span class="where">nodes/parse_filters.py:98</span></div>
+      <p>44문항 중 3건(이전 5건)이 여전히 내부 오류로 중단됩니다.
+         구조화 출력이 스키마를 벗어날 때의 예외 경계가 <code>ainvoke</code> 호출에 없어,
+         예외가 최상위 fail-safe까지 전파됩니다. 정확한 트리거 조건은 백엔드 트레이스백을
+         봐야 확정됩니다(uvicorn이 파일 로그 없이 떠 있어 이번에도 열람 못 함).</p>
+    </article>
+
+    <article class="defect p1">
+      <div class="hd"><span class="sev">P1 · 여전</span><h3>필터 기본값이 결과를 오염시킨다</h3>
+        <span class="where">exclude_unspecified 기본 false</span></div>
+      <p>‘미표기 포함’이 기본이라 값이 비어 있는 행이 모든 색 필터를 그대로 통과합니다.
+         데이터가 늘어 상대 비중은 낮아졌지만, <strong>실제 해당 값이 0건인 필터도 57건을 반환</strong>합니다.</p>
+      <div class="ev">Multi-well Plate (TC) 288건에서 색 필터
+  색=black        미표기포함 157건 / 미표기제외 100건   노이즈 <b>57</b>
+  색=white        미표기포함 119건 / 미표기제외  62건   노이즈 <b>57</b>
+  색=clear        미표기포함 186건 / 미표기제외 129건   노이즈 <b>57</b>
+  <b>색=transparent  미표기포함  57건 / 미표기제외   0건   전부 노이즈</b></div>
+    </article>
+
+    <article class="defect fixed">
+      <div class="hd"><span class="sev">해결</span><h3>답변 생성 구간의 무피드백 지연이 사라졌다</h3>
+        <span class="where">compose_answer</span></div>
+      <p>이전에는 4개 단계가 끝난 뒤 답변까지 87–176초를 아무 표시 없이 버텼습니다(전체의 89–93%).
+         지금은 진행 단계가 <strong>12개로 세분</strong>되어 계속 스트리밍되고, 답변이 6–12초에 도착합니다.</p>
+      <div class="ev">재측정 2회 — 단독 조건
+  단계 12개 완료 <i>11.5s</i> -> 답변 <i>11.5s</i>   무피드백 <i>0.0s (0%)</i>
+  단계 12개 완료  <i>6.2s</i> -> 답변  <i>6.2s</i>   무피드백 <i>0.0s (0%)</i>
+
+44문항 배치: 중앙 19.6s · 평균 17.5s · <i>최대 30.2s · 타임아웃 0건</i>
+(이전 배치: 중앙 9.3s · 평균 46.4s · <b>최대 300s · 타임아웃 1건</b>)</div>
+    </article>
+
+    <article class="defect p2">
+      <div class="hd"><span class="sev">P2 · 부분 개선</span><h3>필터 패널이 여전히 대부분 화면 밖이다</h3>
+        <span class="where">좌측 조건 검색 패널</span></div>
+      <p>문서가 뷰포트를 넘어 늘어나던 문제는 고쳐졌습니다(900px 유지, 패널 내부 스크롤로 전환).
+         그러나 카테고리를 고르면 좌측 컨트롤 <strong>603개 중 520개(86%)가 보이는 영역 밖</strong>에 남고,
+         자동 스크롤이 없는 것도 그대로입니다. 적재 카테고리가 6→10개로 늘며 절대량이 더 커졌습니다.</p>
+    </article>
+
+    <article class="defect p2">
+      <div class="hd"><span class="sev">P2 · 여전</span><h3>속성 충실도 52.6% — 데이터가 6배 늘어도 그대로</h3>
+        <span class="where">데이터 적재</span></div>
+      <p>제품 1066건의 속성 값 보유율이 <strong>6581/12513 = 52.6%</strong>로,
+         183건 시절(54.8%)과 사실상 같습니다. 양은 늘었지만 채워진 비율은 개선되지 않았고,
+         위 필터 오염 문제의 근본 원인이 그대로 남아 있습니다.</p>
+    </article>
+
+    <article class="defect p3">
+      <div class="hd"><span class="sev">P3 · 여전</span><h3>인사말이 22개를 약속하지만 10개만 쓸 수 있다</h3>
+        <span class="where">page.tsx 인사말</span></div>
+      <p>인사말은 여전히 “22개 카테고리”라고 안내하는데, DB에는 26개가 있고 그중 10개만 적재돼 있습니다.
+         숫자가 세 군데 모두 다릅니다. 나머지를 물으면 위의 오라우팅 경로를 탑니다.</p>
+    </article>
+
+    <article class="defect p3">
+      <div class="hd"><span class="sev">P3 · 여전</span><h3>화면 밖 버튼이 키보드 포커스를 받는다</h3>
+        <span class="where">리스트 오버레이</span></div>
+      <p>닫힌 오버레이의 컨트롤이 뷰포트 밖에 렌더된 채 탭 순서에 남습니다.
+         이전엔 “리스트 닫기” 1개였는데 지금은 <strong>“새 리스트”가 추가되어 2개</strong>입니다
+         (WCAG 2.4.3 포커스 순서 / 2.4.7 포커스 표시).</p>
+    </article>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="sec-num">04 · 도구</span>
+    <h2>한국어 장벽을 없앤 이미지 인코딩 레이어</h2>
+    <p>Fara는 영어 전용이라 한국어 UI에서 콘텐츠를 판정할 수 없었습니다. 이번에 그 제약을 걷어냈습니다.</p>
+  </div>
+  <div class="prose">
+    <p>Fara의 인식은 <strong>스크린샷 픽셀뿐</strong>입니다. 텍스트를 프롬프트에 주입하면 실사용자가
+       갖지 못하는 DOM 지식을 주게 되어 측정 대상이 바뀝니다. 그래서 프롬프트가 아니라
+       <strong>렌더된 페이지를 영어로 바꾼 뒤 인코딩</strong>합니다. 에이전트는 여전히 픽셀만 보고,
+       스크린샷과 클릭 대상이 같은 DOM에서 나오므로 좌표도 그대로 맞습니다.</p>
+  </div>
+  <div class="grid2" style="margin-top:1.25rem">
+    <div class="kpi ok"><span class="v">3단</span><span class="l">번역 계층</span>
+      <span class="s">용어집 → 패턴 규칙 → 로컬 LLM</span></div>
+    <div class="kpi ok"><span class="v">0s</span><span class="l">일반 실행 시 번역 비용</span>
+      <span class="s">용어집 79항목 캐시 적중</span></div>
+    <div class="kpi ok"><span class="v">120곳</span><span class="l">1회 동기화 교체량</span>
+      <span class="s">UI 크롬 전량 영어화</span></div>
+    <div class="kpi ok"><span class="v">2–17px</span><span class="l">클릭 좌표 오차</span>
+      <span class="s">0–1000 정규화 → 뷰포트</span></div>
+  </div>
+  <div class="prose" style="margin-top:1.25rem">
+    <p>패턴 규칙(<code>3시간 전</code> → <code>3h ago</code>)은 <strong>일부러 캐시하지 않습니다</strong> —
+       값 공간이 무한해 용어집이 끝없이 불어나기 때문입니다. 로컬 LLM은 진짜 새 문자열에만 붙고,
+       번역기가 없어도 앞 두 계층은 그대로 동작합니다.</p>
+    <p><strong>두 모드는 다른 질문에 답합니다.</strong> 기본 모드는 “픽셀만 보는 에이전트가 이 한국어 앱을
+       조작할 수 있는가”, <code>--localize</code>는 “언어를 빼면 이 앱의 흐름과 내용이 성립하는가”입니다.
+       영어가 한국어보다 길어 리플로우가 생기므로 <strong>레이아웃 측정은 기본 모드</strong>에서 해야 합니다.</p>
+  </div>
+</section>
+
+<section>
+  <div class="sec-head">
+    <span class="sec-num">05 · 신뢰도</span>
+    <h2>이 결과를 읽을 때의 한계</h2>
+  </div>
+  <div class="prose">
+    <p><strong>움직이는 표적.</strong> 평가 중에도 데이터·카테고리 체계·파이프라인이 계속 바뀌었습니다
+       (적재 6→10 카테고리, 진행 단계 4→12개). 수치는 측정 시점의 스냅샷이며,
+       수정 착수 전 재현을 한 번 확인하시길 권합니다.</p>
+    <p><strong>크래시 원인 미확정.</strong> 중단 지점이 <code>parse_filters</code>인 것과 재현성은 확인했지만,
+       트리거 조건은 특정하지 못했습니다. 백엔드를 파일 로그와 함께 띄우면
+       <code>logger.exception</code> 트레이스백으로 바로 확정됩니다.</p>
+    <p><strong>쓰기 없음.</strong> 전 과정 읽기 전용입니다. 리스트·채팅을 만들거나 지우지 않았고,
+       사용자 워킹트리도 변경하지 않았습니다.</p>
+  </div>
+</section>
+
+<footer>
+  <span>질문 44문항 · 적재 12문항</span>
+  <span>제품 1066건 · 카테고리 26 (적재 10)</span>
+  <span>Fara1.5-27B · 4-bit · vllm-mlx</span>
+  <span>P1 3 · P2 2 · P3 2 · 해결 1</span>
+  <span>read-only · no writes</span>
+</footer>
+
+</div>

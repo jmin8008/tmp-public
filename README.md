@@ -1,351 +1,189 @@
-<div align="center">
+# fara-cua
 
-# Fara1.5 – A family of frontier computer use agent models
-
-
-
-<img src="figures/fara_hero_barchart.png" alt="Fara1.5 Performance" width="600"/>
-
-[![Blog](https://img.shields.io/badge/Microsoft-Blog%20Post-0078D4?logo=microsoft)](https://aka.ms/fara1.5)
-[![Paper](https://img.shields.io/badge/Paper-2606.20785-red)](https://arxiv.org/abs/2606.20785)
-[![Foundry](https://img.shields.io/badge/Foundry-Fara1.5--4B-0089D6)](https://aka.ms/fara1.5-4B-foundry)
-[![Foundry](https://img.shields.io/badge/Foundry-Fara1.5--9B-0089D6)](https://aka.ms/fara1.5-9B-foundry)
-[![Foundry](https://img.shields.io/badge/Foundry-Fara1.5--27B-0089D6)](https://aka.ms/fara1.5-27B-foundry)
-
-[![Model](https://img.shields.io/badge/🤗-Model%20Weights-orange)](https://aka.ms/fara1.5-hf)
-[![Dataset](https://img.shields.io/badge/🤗-WebTailBench%20Dataset-orange)](https://huggingface.co/datasets/microsoft/WebTailBench)
-[![Dataset](https://img.shields.io/badge/🤗-CUAVerifierBench-orange)](https://huggingface.co/datasets/microsoft/CUAVerifierBench)
-
-</div>
+Microsoft **Fara1.5-27B** (computer-use agent) driving a real browser against one
+allow-listed host, for UX / flow / accessibility evaluation of internal web apps.
 
 ---
 
-## Updates
+## 🏆 What this adds to Fara
 
-* **2026-07-22** — **Fara1.5 released!** A family of native computer use
-  agents at three scales (Fara1.5-4B, Fara1.5-9B, Fara1.5-27B) built on
-  Qwen3.5 and trained on data from the **FaraGen1.5** pipeline. **All three models have weights available on [Hugging Face](https://aka.ms/fara1.5-hf) and can be hosted through Microsoft Foundry ([Fara1.5-4B](https://aka.ms/fara1.5-4B-foundry), [Fara1.5-9B](https://aka.ms/fara1.5-9B-foundry), [Fara1.5-27B](https://aka.ms/fara1.5-27B-foundry))**.
-  Fara1.5-9B
-  reaches 63.4% on Online-Mind2Web and 86.6% on WebVoyager, a new state of
-  the art for its size class; Fara1.5-27B achieves 72.3% on Online-Mind2Web,
-  outperforming much larger proprietary systems. Read the
-  [paper](https://arxiv.org/abs/2606.20785) and the
-  [blog post](https://www.microsoft.com/en-us/research/articles/fara1-5-computer-use-agent/).
-* **2026-05-12** — **WebTailBench** is now a first-class benchmark in this
-  repo: the loader auto-downloads tasks and rubrics from
-  [`microsoft/WebTailBench`](https://huggingface.co/datasets/microsoft/WebTailBench)
-  (use the refreshed `test_v2` split; a V1↔V2 diff is hosted
-  [here](https://microsoft.github.io/fara/docs/webtailbench_v1_v2_diff.html)),
-  the **Universal Verifier** (`MMRubricAgent`) is the official judge, and the
-  reproducibility CLI lives in `webeval/scripts/webtailbench.py` (stand-alone
-  re-scoring via `webeval/scripts/verify_trajectories.py`).
-* **2026-04-19** — Released **[CUAVerifierBench](https://huggingface.co/datasets/microsoft/CUAVerifierBench)**,
-  a human-annotated benchmark for evaluating CUA verifiers (i.e. judges that
-  score agent trajectories). Two splits — `fara7b_om2w_browserbase` (106
-  Fara-7B Online-Mind2Web/Browserbase trajectories, ~2 reviewers each) and
-  `internal` (154 trajectories from a heldout aurora-v2 task suite) —
-  with per-judge UV-blind / UV-informed labels, Universal Verifier
-  outputs, and legacy verifier outputs side-by-side. The build script
-  that produced the dataset lives alongside the data on Hugging Face.
+Fara's own model card lists **"Languages other than English"** as out of scope,
+and on a Korean UI it shows: it read `답변을 준비하고 있습니다` as
+`담법을 제본하고 있습니다`, and typing `멸균 완료된 100 mL 리저버` came out as
+`몀갔 완료된 100 mL 리제버`. The agent could navigate by layout but could not
+judge a single word of content — and one mistyped query cascaded into a
+16-step stuck loop.
 
----
+**This harness removes that ceiling without giving the agent anything a real
+user doesn't have.**
 
-## Overview
+### The idea: encode the page, not the prompt
 
-**Fara1.5** is a family of native Computer Use Agents (CUAs) at three scales — **Fara1.5-4B**, **Fara1.5-9B**, and **Fara1.5-27B** — built on Qwen3.5 and trained with supervised finetuning on data from **FaraGen1.5**, our scalable data pipeline of environments, solvers, and verifiers. Each model sets a new state of the art for its size class on browser-use benchmarks, and Fara1.5-27B outperforms much larger proprietary systems such as OpenAI Operator and Gemini 2.5 Computer Use on Online-Mind2Web.
+The obvious fix — OCR the Korean and inject the text into the prompt — quietly
+breaks the experiment. Fara perceives *only pixels*; hand it a text sidecar and
+you've given it DOM knowledge no human user has, so the run stops measuring
+"can an agent operate this UI" and starts measuring something else.
 
-Fara1.5 models operate through an observe-think-act loop: given a screenshot of the browser and the conversation history, the model reasons about the state of the task and outputs an action — mouse and keyboard inputs on directly predicted coordinates, web searches, or context management operations — with no accessibility trees or separate parsing models.
+So `--localize` rewrites the **rendered DOM** to English immediately before the
+screenshot is encoded. The agent still sees exactly one thing: pixels. Clicks
+stay correct because the screenshot and the click target come from the same
+post-swap DOM.
 
-<div align="center">
-<img src="figures/fig2_fara_agentic_loop.png" alt="Fara1.5 Observe-Think-Act Loop" width="800"/>
-</div>
+### Three tiers, cheapest first
 
-All three models are available on Microsoft Foundry: [Fara1.5-4B](https://ai.azure.com/catalog/models/Fara1.5-4B), [Fara1.5-9B](https://ai.azure.com/catalog/models/Fara1.5-9B), and [Fara1.5-27B](https://ai.azure.com/catalog/models/Fara1.5-27B).
-
-Try Fara1.5-9B as follows (see [Installation](#installation) for detailed instructions):
-
-```bash
-# 1. Clone repository
-git clone https://github.com/microsoft/fara.git
-cd fara
-
-# 2. Setup environment
-python3 -m venv .venv 
-source .venv/bin/activate
-pip install -e .
-playwright install
-```
-
-Deploy Fara1.5-9B from the [Microsoft Foundry catalog](https://ai.azure.com/catalog/models/Fara1.5-9B) and put your endpoint in a config JSON (e.g. `azure_foundry_config.json`):
-
-```json
-{
-    "model": "Fara1.5-9B",
-    "base_url": "https://your-endpoint.inference.ml.azure.com/",
-    "api_key": "YOUR_API_KEY_HERE"
-}
-```
-
-Then you can iteratively query it with:
-```bash
-fara-cli --task "whats the weather in new york now" --endpoint_config azure_foundry_config.json
-```
-
-To try Fara inside Magentic-UI — a sandboxed browser environment with auditable action logging and user prompts at critical points — follow the instructions in the [Magentic-UI repo](https://github.com/microsoft/magentic-ui). You will need a model endpoint as before, but instead of fara-cli you can use Magentic-UI which has a nice UI (see video demos below).
-
-Note: If you're using Windows, we highly recommend using WSL2 (Windows Subsystem for Linux). Please see the Windows instructions in the [Installation](#installation) section.
-
-<table>
-<tr>
-<td width="50%" align="center">
-
-<video src="https://github.com/user-attachments/assets/35e9e981-e20b-4ece-961b-60ef4d3b0644" width="100%" style="max-height: 300px;">
-</video>
-
-</td>
-<td width="50%" align="center">
-
-<video src="https://github.com/user-attachments/assets/d84be15a-c4cd-45f3-9096-b3ad77b94093" width="100%" style="max-height: 300px;">
-</video>
-
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-
-<video src="https://github.com/user-attachments/assets/ac817f8a-aeab-450b-9ed1-b146bac817fc" width="100%" style="max-height: 300px;">
-</video>
-
-</td>
-<td width="50%" align="center">
-
-<video src="https://github.com/user-attachments/assets/fe3627c6-e9e7-44dd-bd20-27cedc2be961" width="100%" style="max-height: 300px;">
-</video>
-
-</td>
-</tr>
-</table>
-
-### What Makes Fara1.5 Unique
-
-Unlike traditional chat models that generate text-based responses, Fara1.5 leverages computer interfaces—mouse and keyboard—to perform multi-step tasks on behalf of users. The models:
-
-- **Operate visually** by perceiving webpages and taking actions like scrolling, typing, and clicking on directly predicted coordinates without accessibility trees or separate parsing models
-- **Enable efficient deployment** thanks to their compact sizes (4B/9B/27B), resulting in reduced latency and improved privacy
-- **Interact with users**: trained with a user simulator on multi-turn rollouts, Fara1.5 can ask for missing information, flag ambiguous tasks, and pause for approval before irreversible actions
-- **Remain a research preview**: safety measures include refusing harmful tasks based on responsible AI policies, prompting users at critical interaction points, and auditable action logging through Magentic-UI's sandboxed browser environment
-
-### FaraGen1.5: Scalable Learning Environments
-
-Collecting computer use data from human demonstrations is expensive and slow. **FaraGen1.5** is a scalable data pipeline composed of three modular components:
-
-- **Environments** — open-internet tasks on live websites plus six synthetic FaraEnvs (Mail, Calendar, Stream, ML, Stay, Scheduler): functional UI clones that faithfully simulate domains gated by authentication or requiring irreversible actions, and unlock execution-based, ground-truth verification
-- **Solvers** — a solver harness that can be powered by multiple models, including strong frontier models such as GPT-5.4, paired with a user simulator to enable multi-turn rollouts
-- **Verifiers** — three complementary filters covering task correctness (the Universal Verifier LLM-judge), efficiency (scoring redundant actions), and critical-point adherence / user interaction (missing information, ambiguous tasks, unapproved irreversible actions)
-
-The resulting training mix contains roughly 2M samples: ~60% web trajectories, 12.8% synthetic environments, 12.5% form filling, 8.8% grounding, 4.9% VQA, and 0.8% GUI drag tasks.
-
-### Key Capabilities
-
-Fara1.5 can automate everyday web tasks including:
-- Searching for information and summarizing results
-- Filling out forms and managing accounts
-- Booking travel, movie tickets, and restaurant reservations
-- Shopping and comparing prices across retailers
-- Finding job postings and real estate listings
-
-### Performance Highlights
-
-Each Fara1.5 model sets a new state of the art for its size class. Fara1.5-9B improves over Fara-7B by +29.3 points on Online-Mind2Web, +13.1 points on WebVoyager, and +8.2 points on WebTailBench outcome success:
-
-| Model | Size | WebVoyager | Online-Mind2Web | WebTailBench v1.5 (Process) | WebTailBench v1.5 (Outcome) |
-|-------|------|------------|-----------------|-----------------------------|-----------------------------|
-| **Larger and proprietary agents** | | | | | |
-| o3 SoM | - | 79.3 | 55.4 | 69.5 | 35.0 |
-| GPT-5 SoM | - | 90.6 | 57.7 | 69.2 | 45.1 |
-| Gemini 2.5 Computer Use† | - | - | 57.3 | - | - |
-| OpenAI Operator† | - | 87.0 | 58.3 | - | - |
-| Yutori Navigator (n1)† | - | - | 64.7 | - | - |
-| GUI-Owl-1.5† | 32B | 82.0 | - | - | - |
-| Holo2† | 30B-A3B | 83.0 | - | - | - |
-| **Similarly sized agents** | | | | | |
-| Fara-7B | 7B | 73.5 | 34.1 | 48.8 | 24.1 |
-| MolmoWeb† | 8B | 78.2 | 35.3 | - | - |
-| Holo2† | 8B | 80.2 | - | - | - |
-| GUI-Owl-1.5† | 8B | 78.1 | 48.6 | - | - |
-| **Fara1.5 family (ours)** | | | | | |
-| **Fara1.5-4B** | 4B | 80.8 | 57.3 | 60.3 | 27.4 |
-| **Fara1.5-9B** | 9B | 86.6 | 63.4 | 64.5 | 32.3 |
-| **Fara1.5-27B** | 27B | **89.3** | **72.3** | 72.9 | 40.2 |
-| FaraGen1.5 Solver (GPT-5.4) | - | 93.4 | 83.4 | 79.6 | 57.4 |
-
-*Table: Task success rate (%) on WebVoyager, Online-Mind2Web, and WebTailBench v1.5. For WebTailBench v1.5 we report both Process Success (correct intermediate steps) and Outcome Success (final task state correct). All Fara1.5 and Fara-7B numbers are averaged over three independent runs. The GPT-5.4-based FaraGen1.5 solver is an upper-bound reference for the SFT-based distillation. † denotes numbers sourced from the model's official release or leaderboard rather than re-run by us.*
-
-### WebTailBench: Evaluating Real-World Web Tasks
-
-**[WebTailBench](https://huggingface.co/datasets/microsoft/WebTailBench)** is our evaluation benchmark focusing on 11 real-world task types that are underrepresented or missing in existing benchmarks. The benchmark includes 609 tasks across diverse categories, with the first 8 segments testing single skills or objectives (usually on a single website), and the remaining 3 evaluating more difficult multi-step or cross-site tasks (shopping lists, comparison shopping, and compositional tasks). Tasks and precomputed rubrics are on Hugging Face (use the refreshed `test_v2` split), the **Universal Verifier** (`MMRubricAgent`) is the official judge, and the reproducibility CLI lives in `webeval/scripts/webtailbench.py`.
-
-### CUAVerifierBench: Evaluating the Verifiers Themselves
-
-While WebTailBench measures *agents*, **[CUAVerifierBench](https://huggingface.co/datasets/microsoft/CUAVerifierBench)** measures the *judges that score those agents*. Each row pairs a Fara agent trajectory (instruction, screenshots, web_surfer log, final answer) with one human reviewer's verdict, plus the verdicts produced by the **Universal Verifier (`MMRubricAgent`)** and several legacy verifiers — so researchers can compute verifier–human agreement (Cohen's κ, accuracy, F1) on a fixed corpus and iterate on new judge prompts / architectures against a frozen ground-truth set.
-
-The dataset is exposed as two Hugging Face configs joinable on `task_id`:
-
-| Config | Granularity | Contents |
-|---|---|---|
-| `trajectories` | one row per task | instruction, screenshots, web_surfer log, verifier outputs, task-level human aggregates |
-| `annotations` | one row per (task, judge) | per-reviewer outcome / process labels and free-text justifications |
-
-Two splits ship today:
-
-| Split | Source | Trajectories | Annotation rows |
+| Tier | Handles | Cost | Cached |
 |---|---|---|---|
-| `fara7b_om2w_browserbase` | Fara-7B trajectories on Online-Mind2Web tasks executed via Browserbase | 106 | 215 (≈2 reviewers/task; UV-blind **and** UV-informed stages) |
-| `internal` | Heldout aurora-v2 task suite scored with the same WebSurfer + verifier stack | 154 | 154 (1 reviewer/task; UV-blind only) |
+| `glossary.json` | stable UI vocabulary (79 terms) | **0 s** | yes |
+| pattern rules | templated strings — `3시간 전` → `3h ago` | **0 s** | **no** — value space is unbounded |
+| local LLM | genuinely new strings (chat titles, streamed answers) | on demand | written back to glossary |
 
-Reviewer identities are anonymized as `Judge1` … `JudgeN` using a single shared map across both splits. The build script that produced the dataset (with full schema + provenance) ships alongside the data on Hugging Face at [`microsoft/CUAVerifierBench`](https://huggingface.co/datasets/microsoft/CUAVerifierBench); see the [dataset README](https://huggingface.co/datasets/microsoft/CUAVerifierBench/blob/main/README.md) for the full column list.
+Never cached: relative timestamps. Caching them would grow the glossary without
+bound for zero benefit — a rule costs nothing and covers every value.
 
-```python
-from datasets import load_dataset
+Runs stay **deterministic**: two runs of the same task see byte-identical text,
+which is what makes traces diffable. With no translator reachable the first two
+tiers still apply and unknown strings stay Korean — degraded, never broken.
+Translation runs on a **local** endpoint, so an air-gapped deployment stays air-gapped.
 
-trajs = load_dataset("microsoft/CUAVerifierBench", "trajectories",
-                     split="fara7b_om2w_browserbase")
-anns  = load_dataset("microsoft/CUAVerifierBench", "annotations",
-                     split="fara7b_om2w_browserbase")
-```
+**Measured:** 120 substitutions per sync, full UI chrome in English, glossary
+file unchanged at 4.7 KB. Click grounding stays 2–17 px from target centre.
 
-### Evaluation Infrastructure
+### Two modes, two different questions
 
-Our evaluation setup leverages:
+| Mode | Question it answers |
+|---|---|
+| default | Can a vision-only agent operate this **Korean** app? |
+| `--localize` | Does this app's **flow and content** hold up, language aside? |
 
-1. **Playwright** - A cross-browser automation framework that replicates browser environments
-2. **Abstract Web Agent Interface** - Allows integration of any model from any source into the evaluation environment
-3. **Fara-Agent Class** - Reference implementation for running the Fara models
+English strings run longer than Korean, so layout can reflow — take **layout**
+measurements (fold cutoffs, overflow) from the default mode.
 
-> **Note:** Fara1.5 is a research preview designed to invite hands-on exploration and feedback from the community. We recommend running it in a sandboxed environment, monitoring its execution, and avoiding sensitive data or high-risk domains.
+### What it found
+
+Two snapshots of the same app, same 44 official questions, before and after its
+dataset grew 183 → 1066 products:
+
+| | before | after |
+|---|---|---|
+| Success on loaded categories | 67 % | **83 %** |
+| Category misroutes | 2 | **18** |
+| └ of those, confidently cited | 1 / 2 | **18 / 18** |
+| Max response time | 300 s (timeout) | **30.2 s** |
+| Dead air inside a response | 89–93 % | **0 %** |
+
+Loading more data turned *"I don't know"* into *"here is a confident, cited,
+wrong answer"* — a 288-product category absorbed 10 of the 18 misroutes. In a
+lab-supplies context that is the more dangerous failure, and it is the kind of
+regression a black-box agent surfaces before a unit test ever will.
 
 ---
 
-## Installation
+## What it is
 
+Fara observes a page **only through screenshots** and emits actions as
+`<tool_call>` blocks — click, type, scroll, navigate, terminate. This harness is
+a faithful port of `microsoft/fara`'s `Fara15Agent` loop:
 
-### Linux 
+| Piece | Detail |
+|---|---|
+| System prompt | identity + critical-points + Nous fn-call template, verbatim |
+| Screenshot | `smart_resize` to a multiple of 32 (patch 16 × merge 2) |
+| **Coordinates** | model emits **0–1000 normalized**, mapped to the 1440×900 viewport |
+| History | most recent 3 screenshots only; older turns keep text |
 
-The following instructions are for Linux systems, see the Windows section below for Windows instructions. 
+The coordinate space is the part that silently breaks a naive port — Fara does
+**not** emit screenshot pixels. Measured grounding on a real Korean UI was
+2–17 px off target centre (3/3 inside the element).
 
-Install the package using pip and set up the environment with Playwright:
+### Safety deviations from upstream
 
-```bash
-# 1. Clone repository
-git clone https://github.com/microsoft/fara.git
-cd fara
+Upstream assumes a Docker sandbox. This runs on your machine, so instead:
 
-# 2. Setup environment
-python3 -m venv .venv 
-source .venv/bin/activate
-pip install -e .[vllm]
-playwright install
-```
+- `visit_url` is restricted to an **allow-list** (the target host + loopback)
+- `web_search` is disabled outright — evaluation stays offline
+- every step is written to `runs/<name>/result.json` with thoughts + observation
 
-Note: If you plan on hosting with Microsoft Foundry only, you can skip the `[vllm]` and just do `pip install -e .`
+---
 
-
-### Windows
-
-For Windows, we highly recommend using WSL2 (Windows Subsystem for Linux) to provide a Linux-like environment. However, if you prefer to run natively on Windows, follow these steps:
-
-```bash
-# 1. Clone repository
-git clone https://github.com/microsoft/fara.git
-cd fara
-
-# 2. Setup environment
-python3 -m venv .venv
-.venv\Scripts\activate
-pip install -e .
-python3 -m playwright install
-```
-
-### Hosting the Model
-
-**Recommended:** The easiest way to get started is using Microsoft Foundry hosting, which requires no GPU hardware or model downloads. All three Fara1.5 models are available on Foundry.
-
-#### Microsoft Foundry Hosting
-
-Deploy Fara1.5 models from the Microsoft Foundry catalog ([Fara1.5-4B](https://aka.ms/fara1.5-4B-foundry), [Fara1.5-9B](https://aka.ms/fara1.5-9B-foundry), [Fara1.5-27B](https://aka.ms/fara1.5-27B-foundry)) without needing to download weights or manage GPU infrastructure.
-
-**Setup:**
-
-1. Deploy the model on Microsoft Foundry and obtain your endpoint URL and API key
-
-Then create a endpoint configuration JSON file (e.g., `azure_foundry_config.json`):
-
-```json
-{
-    "model": "Fara1.5-9B",
-    "base_url": "https://your-endpoint.inference.ml.azure.com/",
-    "api_key": "YOUR_API_KEY_HERE"
-}
-```
-
-2. Run the Fara agent:
+## Setup
 
 ```bash
-fara-cli --task "how many pages does wikipedia have" --endpoint_config azure_foundry_config.json [--headful]
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python openai pillow playwright openpyxl
+.venv/bin/python -m playwright install chromium
 ```
 
-Note: you can also specify the endpoint config with the args `--base_url [your_base_url] --api_key [your_api_key] --model [your_model_name]` instead of using a config JSON file. 
+### Serving the model
 
-Note: If you see an error that the `fara-cli` command is not found, then try:
+Weights live in the shared HF cache (~20 GB):
+
+```
+~/.cache/huggingface/hub/models--mlx-community--Fara1.5-27B-OptiQ-4bit
+```
+
+That repo splits the vision tower into `optiq/optiq_vision.safetensors`, a
+subdirectory `vllm-mlx` does not scan — loading it directly fails with
+*"Missing 333 parameters: vision_tower.*"*. `make_model_dir.py` builds a
+flattened symlink directory (0 bytes, no copy) that loads cleanly:
 
 ```bash
-python -m fara.run_fara --task "what is the weather in new york now"
+.venv/bin/python make_model_dir.py            # -> ./Fara1.5-27B-mlx
+uv tool run --from vllm-mlx vllm-mlx serve ./Fara1.5-27B-mlx \
+  --served-model-name fara --mllm --host 127.0.0.1 --port 8010
 ```
 
-That's it! No GPU or model downloads required.
+Resident size ≈ 21 GB. On a machine that also hosts the app's own LLM, expect
+the two to contend for GPU.
 
-#### Self-hosting with vLLM
+---
 
-If you have access to GPU resources, you can download the model weights from [Hugging Face](https://aka.ms/fara1.5-hf), self-host Fara models with vLLM, and point `fara-cli` at the resulting OpenAI-compatible endpoint:
+## Running
 
 ```bash
-vllm serve <model> --port 5000 --dtype auto
+.venv/bin/python fara_cua.py \
+  --name t1_recommend --max-rounds 14 \
+  --url https://your-app.example/ \
+  --task "You are evaluating an internal web app (read-only). Click the first
+          suggested-question button in the centre grid. The app is slow — use
+          'wait' with time=10 repeatedly until an answer appears. Then terminate
+          and report in English: did product cards appear, and were citation
+          badges shown. Do not delete anything and do not leave this site."
 ```
 
-The previous-generation [Fara-7B](https://huggingface.co/microsoft/Fara-7b) weights remain available on Hugging Face (with [GGUF variants](https://huggingface.co/bartowski/microsoft_Fara-7B-GGUF) for LM Studio / Ollama). Pass `--fara-7b` to run the Fara-7B agent instead of Fara1.5:
+Add `--localize` to run against an English rendering of the same page.
+Output lands in `runs/<name>/` — `result.json` plus a PNG per step.
+
+**Without `--localize`, phrase tasks positionally, not by label text.** Fara
+cannot read Korean, so "the button in the top-left of the grid" works where
+"the button that says 멸균된 셀 스프레더" does not.
+
+### Replaying a question list
 
 ```bash
-fara-cli --fara-7b --task "how many pages does wikipedia have" --endpoint_config fara7b_config.json
+.venv/bin/python run_question_list.py --xlsx questions.xlsx --out results.json
 ```
 
-If you didn't use vLLM to host, specify `--base_url [your_base_url] --api_key [your_api_key] --model [your_model_name]` when running `fara-cli`. Please ensure that context length is set to at least 15000 tokens and temperature to 0 for best results.
+Sends every question as plain natural language — no `category_slug` — so the run
+exercises category detection too, and classifies each result into one failure
+mode (`OK` / `FALLBACK` / `NO_CAND` / `MISROUTE` / `NO_CAT` / `CRASH` / `TIMEOUT`)
+so runs stay comparable over time.
 
-Runs save a full trajectory — per-step screenshots and a `data_point.json` (task, actions, observations, and outcome) — to the folder passed via `--output_folder`.
+---
 
-## Reproducibility
+## Files
 
-Instructions to reproduce our benchmark results (WebVoyager, Online-Mind2Web, WebTailBench) with the `webeval/` framework — including installation, the per-benchmark CLIs, BrowserBase setup, and result analysis — live in [`docs/eval_reproducibility.md`](docs/eval_reproducibility.md).
+| File | Purpose |
+|---|---|
+| `fara_cua.py` | harness — prompt, coordinate mapping, localization, action dispatch, loop |
+| `glossary.json` | Korean → English UI vocabulary, extended at runtime |
+| `run_question_list.py` | replay an official question list, classify each outcome |
+| `make_model_dir.py` | flattens the OptiQ weights so `vllm-mlx` can load them |
+| `report.html` | evaluation write-up |
+| `runs/` | per-task traces and screenshots |
 
-> **Note:** the webeval pipeline documented there produced the previous-generation (Fara-7B) numbers and is being updated for the Fara1.5 evaluation stack.
+---
 
-## Citation
-
-If you use Fara1.5 in your research, please use the following BibTeX entry.
-```bibtex
-@article{fara152026,
-  title={Fara1.5: Scalable Learning Environments for Computer Use Agents},
-  author={Awadallah, Ahmed and Gupta, Sahil and Lara, Yash and Lu, Yadong and Mozannar, Hussein and Nambi, Akshay and Nussbaum, Zach and Pandya, Yash and Rajeswaran, Aravind and Rosset, Corby and Taymanov, Alexey and do Valle, Luiz and Vineet, Vibhav and Whitehead, Spencer and Zhao, Andrew},
-  journal={arXiv:2606.20785},
-  year={2026}
-}
-```
-
-For the previous generation, Fara-7B:
-```bibtex
-@article{fara7b2025,
-  title={Fara-7B: An Efficient Agentic Model for Computer Use},
-  author={Awadallah, Ahmed and Lara, Yash and Magazine, Raghav and Mozannar, Hussein and Nambi, Akshay and Pandya, Yash and Rajeswaran, Aravind and Rosset, Corby and Taymanov, Alexey and Vineet, Vibhav and Whitehead, Spencer and Zhao, Andrew},
-  journal={arXiv:2511.19663},
-  year={2025}
-}
-```
+Built on [microsoft/fara](https://github.com/microsoft/fara) (MIT). The agent
+loop, system prompt and `computer_use` schema are ported from `Fara15Agent`;
+the localization layer, allow-list sandboxing, question-list replay and the
+flattened-weights loader are additions.
