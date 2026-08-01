@@ -52,6 +52,7 @@ IMAGE_FACTOR = PATCH_SIZE * MERGE_SIZE  # 32
 MIN_PIXELS, MAX_PIXELS = 3136, 12845056
 VIEWPORT_W, VIEWPORT_H = 1440, 900  # resolution Fara is most reliably grounded at
 MAX_N_IMAGES = 3
+CLICK_SETTLE_MS = 1200  # long enough for this app's chip -> sent-message transition
 USER_MESSAGE = "Here is the next screenshot. Think about what to do next."
 
 IDENTITY = """\
@@ -403,6 +404,7 @@ class FaraCUA:
         self.pending_observation = ""
         self.trace: list[dict] = []
         self.step = 0
+        self.start_url = ""  # set by run(); history_back falls back to it
 
     # -------------------------------------------------- perception
 
@@ -416,6 +418,27 @@ class FaraCUA:
 
     def save_shot(self, name: str) -> None:
         self.page.screenshot(path=str(self.out_dir / name), type="png")
+
+    # -------------------------------------------------- click feedback
+
+    def _fingerprint(self) -> bytes:
+        """A coarse greyscale thumbnail of the viewport.
+
+        Deliberately derived from PIXELS, not the DOM. The whole point of this
+        harness is that the agent perceives what a human perceives; "did the
+        screen change" has to come from the same channel, or the observation
+        would be smuggling in page knowledge no user has.
+        """
+        raw = self.page.screenshot(type="png")
+        return Image.open(io.BytesIO(raw)).convert("L").resize((64, 40)).tobytes()
+
+    @staticmethod
+    def _screen_changed(before: bytes, after: bytes, threshold: float = 2.0) -> bool:
+        """Mean per-pixel delta over the thumbnail, above a caret-blink floor."""
+        if len(before) != len(after):
+            return True
+        delta = sum(abs(a - b) for a, b in zip(before, after))
+        return delta / len(before) >= threshold
 
     # -------------------------------------------------- coordinates
 
@@ -463,6 +486,13 @@ class FaraCUA:
         if action in ("left_click", "double_click", "right_click", "triple_click",
                       "mouse_move", "left_click_drag"):
             x, y = self.proc_coords(args["coordinate"])
+            # A miss and a hit are indistinguishable from the return value alone,
+            # so a missed click used to be reported as success and the agent had
+            # to re-derive the truth from the next screenshot. On a chip grid it
+            # got that wrong repeatedly: one run walked itself off the app with
+            # `history_back` after two misses. Snapshot before/after instead and
+            # say plainly whether anything moved.
+            before = self._fingerprint() if action != "mouse_move" else None
             if action == "left_click":
                 page.mouse.click(x, y)
             elif action == "double_click":
@@ -475,7 +505,18 @@ class FaraCUA:
                 page.mouse.move(x, y)
             else:
                 page.mouse.down(); page.mouse.move(x, y); page.mouse.up()
-            return False, f"I performed {action} at coordinates ({x}, {y})."
+            done = f"I performed {action} at coordinates ({x}, {y})."
+            if before is None:
+                return False, done
+            page.wait_for_timeout(CLICK_SETTLE_MS)
+            if self._screen_changed(before, self._fingerprint()):
+                return False, done
+            return False, (
+                f"{done} The screen did not visibly change within "
+                f"{CLICK_SETTLE_MS / 1000:.1f}s, so the click most likely landed "
+                f"outside the intended control. Re-locate the target in the new "
+                f"screenshot and click its CENTRE — do not navigate away, and do "
+                f"not use history_back to recover.")
 
         if action == "type":
             text = str(args.get("text", args.get("text_value", "")))
@@ -515,8 +556,21 @@ class FaraCUA:
                            "only the app currently open in the browser.")
 
         if action == "history_back":
+            # `visit_url` is allow-listed but going BACK was not, and back is the
+            # move an agent reaches for after a bad click. One step past the
+            # first app page lands on about:blank, which has no address bar in
+            # headless Chromium — the agent then spent every remaining round
+            # trying to type a URL into a window that has none. Bound it to the
+            # same allow-list and return to the app instead of stranding the run.
             page.go_back(wait_until="domcontentloaded", timeout=30000)
-            return False, "I clicked the browser back button."
+            if self.host_allowed(page.url):
+                return False, "I clicked the browser back button."
+            page.go_forward(wait_until="domcontentloaded", timeout=30000)
+            if not self.host_allowed(page.url):
+                page.goto(self.start_url, wait_until="domcontentloaded", timeout=30000)
+            return False, ("Going back would have left the application under test, "
+                           "so the browser stayed on it. There is no page before "
+                           "this one to return to — recover inside the app itself.")
 
         if action == "read_page_answer_question":
             question = str(args.get("question", ""))
@@ -552,6 +606,7 @@ class FaraCUA:
     # -------------------------------------------------- loop
 
     def run(self, task: str, start_url: str) -> dict:
+        self.start_url = start_url
         self.page.goto(start_url, wait_until="domcontentloaded", timeout=30000)
         self.page.wait_for_timeout(2500)
 

@@ -157,6 +157,40 @@ Output lands in `runs/<name>/` — `result.json` plus a PNG per step.
 cannot read Korean, so "the button in the top-left of the grid" works where
 "the button that says 멸균된 셀 스프레더" does not.
 
+**With `--localize`, invert that rule — name the label, never the position.**
+Localization changes the text, and changed text reflows the layout. On this
+app's suggestion grid the six chips sit 2 × 3 in Korean and 2 / 2 / 1 / 1 in
+English, because the English labels are wider:
+
+| chip | Korean centre | English centre |
+|---|---|---|
+| sterile 100 mL reservoir | 507, 465 | 466, 442 |
+| 100 mL SOC reservoir | 753, 465 | 770, 442 |
+| TC-treated 6-well plate | 503, 511 | 474, 488 |
+| sterile cell spreader | 790, 511 | 806, 488 |
+| gas-permeable membrane | 448, 557 | 616, 534 |
+| SBS agar plate 500 cm² | 760, 557 | 616, 580 |
+
+"Second row, right column" therefore names a different chip in each rendering,
+and a task written against one silently evaluates the other. Two runs authored
+that way clicked the gas-permeable chip while reporting on the cell spreader.
+
+Write the target as a label and make the agent confirm the click landed:
+
+```text
+Click the button whose label reads 'Do you have a 100 mL SOC reservoir?'.
+Click the CENTRE of that chip. Then confirm the greeting and the chip grid are
+gone and the question appears as a sent message; if they are still there the
+click missed, so click the same label again.
+```
+
+The harness backs this up: a pointer action now compares a greyscale thumbnail
+of the viewport before and after (pixels, not the DOM — see `_fingerprint`) and,
+when nothing moved, says so in the observation instead of reporting a bare
+success. `history_back` is also bound to the allow-list, because going back past
+the first app page lands on `about:blank`, which in headless Chromium has no
+address bar to recover from.
+
 ### Replaying a question list
 
 ```bash
