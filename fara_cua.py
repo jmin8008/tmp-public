@@ -53,6 +53,8 @@ MIN_PIXELS, MAX_PIXELS = 3136, 12845056
 VIEWPORT_W, VIEWPORT_H = 1440, 900  # resolution Fara is most reliably grounded at
 MAX_N_IMAGES = 3
 CLICK_SETTLE_MS = 1200  # long enough for this app's chip -> sent-message transition
+FP_SIZE = (160, 100)    # click-effect thumbnail; fine enough to see one text line
+FP_DELTA, FP_MIN_CELLS = 10, 12  # per-cell luma delta, and how many must move
 USER_MESSAGE = "Here is the next screenshot. Think about what to do next."
 
 IDENTITY = """\
@@ -422,7 +424,7 @@ class FaraCUA:
     # -------------------------------------------------- click feedback
 
     def _fingerprint(self) -> bytes:
-        """A coarse greyscale thumbnail of the viewport.
+        """A greyscale thumbnail of the viewport.
 
         Deliberately derived from PIXELS, not the DOM. The whole point of this
         harness is that the agent perceives what a human perceives; "did the
@@ -430,15 +432,24 @@ class FaraCUA:
         would be smuggling in page knowledge no user has.
         """
         raw = self.page.screenshot(type="png")
-        return Image.open(io.BytesIO(raw)).convert("L").resize((64, 40)).tobytes()
+        return Image.open(io.BytesIO(raw)).convert("L").resize(FP_SIZE).tobytes()
 
     @staticmethod
-    def _screen_changed(before: bytes, after: bytes, threshold: float = 2.0) -> bool:
-        """Mean per-pixel delta over the thumbnail, above a caret-blink floor."""
+    def _screen_changed(before: bytes, after: bytes) -> bool:
+        """True if a localised region moved, not just if the mean shifted.
+
+        A mean-delta test needs the whole frame to change and so misses the
+        very cases worth reporting: on a calibration page whose only feedback
+        was one line of small text, every click — including two that landed
+        within 2 px of the target centre — was scored "unchanged", and the
+        agent duly abandoned coordinates that were already correct. Count
+        materially different cells instead, so a small but real update counts
+        while antialiasing and caret blink do not.
+        """
         if len(before) != len(after):
             return True
-        delta = sum(abs(a - b) for a, b in zip(before, after))
-        return delta / len(before) >= threshold
+        moved = sum(1 for a, b in zip(before, after) if abs(a - b) > FP_DELTA)
+        return moved >= FP_MIN_CELLS
 
     # -------------------------------------------------- coordinates
 
@@ -512,10 +523,12 @@ class FaraCUA:
             if self._screen_changed(before, self._fingerprint()):
                 return False, done
             return False, (
-                f"{done} The screen did not visibly change within "
-                f"{CLICK_SETTLE_MS / 1000:.1f}s, so the click most likely landed "
-                f"outside the intended control. Re-locate the target in the new "
-                f"screenshot and click its CENTRE — do not navigate away, and do "
+                f"{done} Nothing on the screen changed within "
+                f"{CLICK_SETTLE_MS / 1000:.1f}s. The click may have landed outside "
+                f"the intended control, or the control may simply be slow — check "
+                f"the next screenshot before deciding. If the target has not "
+                f"moved, click its CENTRE again rather than shifting your "
+                f"coordinates by a guessed offset; do not navigate away, and do "
                 f"not use history_back to recover.")
 
         if action == "type":

@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Click Calibration</title>
+<style>
+  html,body{margin:0;height:100%;background:#fff;
+    font:16px/1.2 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}
+  #grid{position:relative;width:1440px;height:900px}
+  .cell{position:absolute;display:flex;align-items:center;justify-content:center;
+    border:2px solid #bbb;border-radius:8px;font-weight:700;font-size:22px;color:#222}
+  .hot{background:#ffe08a;border-color:#c8901a}
+  #log{position:absolute;left:8px;top:8px;font:14px ui-monospace,Menlo,monospace;color:#a3322c}
+</style>
+<div id="grid"></div>
+<div id="log"></div>
+<script>
+  // 3x3 of large, unambiguous targets. Centres are exact and known, so the
+  // delta between "where Fara was told to click" and "where the click landed"
+  // isolates coordinate mapping from page layout entirely.
+  const W = 1440, H = 900, COLS = 3, ROWS = 3;
+  const cw = W / COLS, ch = H / ROWS;
+  const g = document.getElementById('grid');
+  const centres = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const n = r * COLS + c + 1;
+      const d = document.createElement('div');
+      d.className = 'cell' + (n === 5 ? ' hot' : '');
+      d.style.left = (c * cw + 12) + 'px';
+      d.style.top = (r * ch + 12) + 'px';
+      d.style.width = (cw - 24) + 'px';
+      d.style.height = (ch - 24) + 'px';
+      d.textContent = 'BOX ' + n;
+      g.appendChild(d);
+      centres.push([n, Math.round(c * cw + cw / 2), Math.round(r * ch + ch / 2)]);
+    }
+  }
+  window.__centres = centres;
+  window.__clicks = [];
+  addEventListener('click', e => {
+    window.__clicks.push([e.clientX, e.clientY]);
+    document.getElementById('log').textContent =
+      'clicks: ' + JSON.stringify(window.__clicks);
+  });
+</script>

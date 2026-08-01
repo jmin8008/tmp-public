@@ -191,6 +191,31 @@ success. `history_back` is also bound to the allow-list, because going back past
 the first app page lands on `about:blank`, which in headless Chromium has no
 address bar to recover from.
 
+### The coordinate mapping is not the problem — grounding is
+
+Worth recording, because the failure looks exactly like a scaling bug and the
+model itself concluded it was one ("the previous attempts suggest the click
+lands at a consistent scaled position") and then wrecked a correct guess by
+"correcting" it.
+
+`calibration/grid.html` renders a 3 × 3 of large labelled boxes at exactly known
+centres. Asked to click their middles, Fara emitted:
+
+| target | centre | model emitted (0–1000) | required | landed |
+|---|---|---|---|---|
+| BOX 9 | 1200, 750 | 832, 832 | 833, 833 | **2 px off** |
+| BOX 5 | 720, 450 | 501, 585 | 500, 500 | x exact, y +76 px |
+| BOX 5 | 720, 450 | 581, 501 | 500, 500 | y exact, x +116 px |
+| BOX 1 | 240, 150 | 127, 127 | 167, 167 | −58, −36 px |
+
+`832, 832` landing 2 px from centre settles it: 0–1000 → viewport is correct.
+The misses are per-axis grounding noise, not an offset — one attempt has x
+perfect and y wrong, the next has the reverse — and the model tends to emit the
+same value on both axes (`832,832`, `708,708`, `127,127`). No affine correction
+fixes that, which is why the harness reports miss/hit rather than trying to
+compensate. On the app's suggestion grid the chips are only 38 px tall, so noise
+of this size reliably lands one row off.
+
 ### Replaying a question list
 
 ```bash
