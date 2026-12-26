@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+runs/
+Fara1.5-27B-mlx/
+*.log
+*.png
+question_list_results.json
